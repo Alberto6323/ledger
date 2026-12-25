@@ -132,7 +132,7 @@ const CATS=[['Comida','🍽️'],['Gasolina','⛽'],['Despensa','🛒'],['Casa',
 const ico=c=>(CATS.find(x=>x[0]===c)||[0,'📌'])[1];
 
 /* ===== estado ===== */
-const VER='1.2'; let DEMO=false;
+const VER='1.3'; let DEMO=false;
 let S=null, tab='home', mv={m:null,q:'',f:'all'}, gm=null;
 const blank=()=>({app:'ledger',v:1,settings:{budget:4000,hide:false,lastAcc:null,lastBackup:null},accounts:[],debts:[],plans:[],templates:[],dues:[],txns:[],snaps:[],history:[],stmts:[],gen:{}});
 function save(){ snap(); if(DEMO)return; try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No se pudo guardar: el teléfono no tiene espacio disponible.')} }
@@ -369,17 +369,22 @@ function line(id,pts,lab){ // pts:[{x:label,v,t}]
 }
 function cols(rows,keys,colors,lab,hl){ const W=340,H=150,x0=44,A=yax(0,Math.max(1,...rows.flatMap(r=>keys.map(k=>r[k]))),H,x0,W),bw=(W-x0)/rows.length,n=keys.length,w=Math.min(22,(bw-6-(n-1)*2)/n);
   return `<svg class="ch" viewBox="0 0 ${W} ${H+24}" role="img" aria-label="${lab}">${A.g}${rows.map((r,i)=>{const c=x0+bw*(i+.5),s=c-(n*w+(n-1)*2)/2;return keys.map((k,j)=>{const y=A.y(r[k]),h=H-y,q=Math.min(4,h),X=s+j*(w+2);return h>0?`<path d="M${X} ${H}V${y+q}Q${X} ${y} ${X+q} ${y}H${X+w-q}Q${X+w} ${y} ${X+w} ${y+q}V${H}Z" fill="${colors[j]}"><title>${r.x}: ${T(r[k])}</title></path>`:''}).join('')+(rows.length<=7||i%2===0?`<text x="${c}" y="${H+18}" text-anchor="middle">${r.x}</text>`:'')+(hl&&hl.includes(i)?`<text class="v" x="${c}" y="${A.y(r[keys[0]])-5}" text-anchor="middle">${kf(r[keys[0]])}</text>`:'')}).join('')}</svg>`; }
-const hbars=(rows,color)=>{const mx=Math.max(...rows.map(r=>r.v),1);return rows.map(r=>`<div class="hb"><div><span>${r.n}</span><b>${M(r.v,0)}</b></div><div class="bar"><i style="width:${Math.max(1,r.v/mx*100)}%;background:${color}"></i></div></div>`).join('')};
+const hbars=(rows,color)=>{const mx=Math.max(...rows.map(r=>r.v),1);return rows.map(r=>{const t=r.a?'button':'div';return `<${t} class="hb" ${r.a?`data-a="${r.a}" style="display:block;width:100%;min-height:44px"`:''}><div><span>${r.n}</span><b>${M(r.v,0)}${r.a?' <span class="soft" aria-hidden="true">›</span>':''}</b></div><div class="bar"><i style="width:${Math.max(1,r.v/mx*100)}%;background:${color}"></i></div></${t}>`}).join('')};
+function catSheet(k){ const all=S.txns.filter(t=>t.type==='expense'&&t.date.startsWith(gm)),L=all.filter(t=>t.cat===k),sum=l=>r2(l.reduce((a,t)=>a+t.amount,0)),tot=sum(L),g={};
+  L.forEach(t=>{const n=t.note||'Sin nota';(g[n]=g[n]||[]).push(t)}); const top=Object.entries(g).filter(x=>x[1].length>1).map(([n,l])=>[n,l.length,sum(l)]).sort((a,b)=>b[2]-a[2]);
+  sheet(k,`<div style="font-size:32px;font-weight:700;letter-spacing:-.03em">${M(tot)}</div><div class="soft">${ml(gm)} · ${L.length} ${L.length===1?'gasto':'gastos'} · ${Math.round(tot/(sum(all)||1)*100)}% de lo que gastaste</div>
+  ${top.length?`<h2>Se repiten</h2>${top.map(x=>`<div class="row"><span class="g"><b>${esc(x[0])}</b><span>${x[1]} veces</span></span><b>${M(x[2])}</b></div>`).join('')}`:''}
+  <h2>Todos los gastos</h2>${[...L].sort((a,b)=>b.amount-a.amount).map(t=>`<button class="row" data-a="edit:${t.id}"><span class="day"><b>${+t.date.slice(8)}</b><i>${MES[+t.date.slice(5,7)-1]}</i></span><span class="g"><b>${esc(t.note||t.cat)}</b><span>${esc(nameOf(t.from))}</span></span><span class="r"><b>${M(t.amount)}</b></span></button>`).join('')||'<div class="empty">Sin gastos en este mes.</div>'}<p class="soft">Toca un gasto para corregirlo o cambiar su categoría.</p>`); }
 function commit(){const c=today().slice(0,7);return[...Array(12)].map((_,i)=>{const m=addM(c,i+1);return{x:MES[+m.slice(5)-1],m,v:r2(S.debts.reduce((a,d)=>a+plansOf(d).filter(p=>active(p,m,d)).reduce((b,p)=>b+p.pago,0),0))}})}
 function charts(){
   gm=gm||today().slice(0,7); const cur=today().slice(0,7),P=project(60),low=P.reduce((x,y)=>y.b<x.b?y:x);
   const first=S.txns.length?S.txns[S.txns.length-1].date.slice(0,7):cur,n=Math.min(6,Math.max(1,mdiff(first,cur)+1)),ms=[...Array(n)].map((_,i)=>{const m=addM(cur,i-n+1);return{x:MES[+m.slice(5)-1],i:earned(m),g:spent(m)}});
-  const by={};S.txns.filter(t=>t.type==='expense'&&t.date.startsWith(gm)).forEach(t=>by[t.cat]=r2((by[t.cat]||0)+t.amount));const cs=Object.entries(by).map(([k,v])=>({n:ico(k)+' '+esc(k),v})).sort((a,b)=>b.v-a.v),ct=cs.reduce((a,c)=>a+c.v,0);
+  const by={};S.txns.filter(t=>t.type==='expense'&&t.date.startsWith(gm)).forEach(t=>by[t.cat]=r2((by[t.cat]||0)+t.amount));const cs=Object.entries(by).map(([k,v])=>({n:ico(k)+' '+esc(k),v,a:'catlist:'+k})).sort((a,b)=>b.v-a.v),ct=cs.reduce((a,c)=>a+c.v,0);
   const cm=commit(),sn=S.snaps||[],ds=[...S.debts].sort((a,b)=>b.balance-a.balance).map(d=>({n:esc(d.name)+` <span class="soft">${d.rate}%</span>`,v:d.balance}));
   return top_('Gráficas')+
   `<div class="card"><b>Débito proyectado a 60 días</b><div class="soft">${low.b<0?'Llegaría a negativo el '+fd(low.date):'Su punto más bajo sería el '+fd(low.date)}. Incluye cobros con fecha, pagos y tu presupuesto diario.</div>${line('p',P.map(p=>({x:fd(p.date),v:p.b,t:p.ev.map(e=>e.name+' '+(e.amount>0?'+':'')+T(e.amount)).join(' · ')})),'Saldo proyectado del débito')}${tbl('',P.filter(p=>p.ev.length).map(p=>[fd(p.date),p.ev.map(e=>esc(e.name)+' '+M(e.amount,0)).join('<br>'),M(p.b,0)]))}</div>
   <div class="card"><b>Ingresos y gastos</b>${S.txns.some(t=>t.type==='income'||t.type==='expense')?`<div class="lg"><span><i style="background:var(--pos)"></i>Ingresos</span><span><i style="background:var(--neg)"></i>Gastos</span></div>${cols(ms,['i','g'],['var(--pos)','var(--neg)'],'Ingresos y gastos por mes')}${tbl('',ms.map(r=>[r.x,'+'+M(r.i,0),M(-r.g,0)]))}`:'<div class="empty">Aparece cuando registres ingresos o gastos.</div>'}</div>
-  <div class="card"><b>Gastos por categoría</b><div style="margin-top:10px">${monthNav('gmm',gm)}</div>${cs.length?`<div class="soft">Total ${M(ct,0)}</div>`+hbars(cs,'var(--neg)'):'<div class="empty">Sin gastos en este mes.</div>'}</div>
+  <div class="card"><b>Gastos por categoría</b><div style="margin-top:10px">${monthNav('gmm',gm)}</div>${cs.length?`<div class="soft">Total ${M(ct,0)}. Toca una categoría para ver sus gastos.</div>`+hbars(cs,'var(--neg)'):'<div class="empty">Sin gastos en este mes.</div>'}</div>
   <div class="card"><b>Mensualidades ya comprometidas</b><div class="soft">Compras a meses y diferimientos, sin sus intereses. Bajan conforme terminan.</div>${cols(cm,['v'],['var(--pos)'],'Mensualidades comprometidas por mes',[cm.reduce((a,r,i)=>r.v>cm[a].v?i:a,0)])}${tbl('',cm.map(r=>[ml(r.m),M(r.v)]))}</div>
   <div class="card"><b>Deuda por cuenta</b><div class="soft">Junto a cada nombre, su tasa anual.</div>${ds.length?hbars(ds,'var(--neg)'):'<div class="empty">Sin deudas.</div>'}</div>
   <div class="card"><b>Deuda total en el tiempo</b>${sn.length>=3?line('d',sn.map(s=>({x:fd(s.d),v:s.c,t:''})),'Deuda total por día'):'<div class="empty">Se dibuja cuando uses la app al menos tres días distintos.</div>'}</div>`;
@@ -484,7 +489,7 @@ const ACT={
   esave:saveE,edel:()=>{const t=S.txns.find(x=>x.id===E.id);if(yes('¿Eliminar este movimiento? Los saldos se corrigen solos.')){undo(t);save();close();render()}},
   undo:a=>{const t=S.txns.find(x=>x.id===a);if(t){undo(t);save();render()}$('#toast').style.display='none'},
   fdel:()=>{const f=onDel;if(f&&f()!==false){save();close();render()}},
-  account:fAccount,due:fDue,tpls,tpl:fTpl,debt:debtSheet,stmts:stmtsSheet,stmt:fStmt,debtedit:fDebt,plan:fPlan,
+  account:fAccount,due:fDue,tpls,tpl:fTpl,catlist:catSheet,debt:debtSheet,stmts:stmtsSheet,stmt:fStmt,debtedit:fDebt,plan:fPlan,
   budget:()=>form('Presupuesto mensual',[{k:'b',l:'Para tus gastos del día a día, sin pagos de deudas',v:S.settings.budget,t:'num'}],o=>{S.settings.budget=Math.max(0,num(o.b));S.settings.budgetSet=true}),
   mm:a=>{mv.m=addM(mv.m,+a);render()},gmm:a=>{gm=addM(gm,+a);const y=scrollY;render();scrollTo(0,y)},filt:a=>{mv.f=a;render()},
   shortcut:()=>pick(0,0,0,fromShortcut),backup,pick:()=>pick(),csv,copy:()=>navigator.clipboard.writeText(JSON.stringify(S)).then(()=>toast('Datos copiados')).catch(()=>toast('No se pudo copiar.')),
